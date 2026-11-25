@@ -25,7 +25,7 @@
         {% if g.user and g.user.role == 'admin' %}<a href="{{ url_for('auth.users') }}" {% if request.endpoint and request.endpoint.startswith('auth.user') %}aria-current="page"{% endif %}>Người dùng</a>{% endif %}
       </nav>
       {% if g.user %}<div class="account-actions"><a class="muted small" href="{{ url_for('auth.change_password') }}" title="Đổi mật khẩu">{{ g.user.display_name or g.user.username }} · {{ 'Quản trị viên' if g.user.role == 'admin' else 'Người dùng' }}</a><form action="{{ url_for('auth.logout') }}" method="post"><button class="button" type="submit">Đăng xuất</button></form></div>{% endif %}
-      <form action="{{ url_for('main.export') }}" method="post"><button class="button button-dark" type="submit">Xuất dữ liệu</button></form>{% endif %}
+      <form action="{{ url_for('main.export') }}" method="post" data-native><button class="button button-dark" type="submit">Xuất dữ liệu</button></form>{% endif %}
     </div>
   </header>
   <main class="shell">
@@ -35,6 +35,10 @@
     {% block content %}{% endblock %}
   </main>
   <footer class="shell footer">Múi giờ: {{ user_timezone }} · Dữ liệu kế hoạch thuộc về từng tài khoản · Xuất Markdown và JSON</footer>
-  {% block scripts %}{% endblock %}
+  <div id="page-status" role="status" aria-live="polite"></div>
+  <script src="{{ url_for('static', filename='plans.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='import_plan.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='work_links.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='navigation.js') }}" defer></script>
 </body>
 </html>

@@ -3,7 +3,6 @@
 {% block content %}
 <div id="course-detail" data-course-url="{{ url_for('main.course_detail', course_id=course.id) }}" data-plan-id="{{ plan_context.id if plan_context else '' }}">
 {% if plan_context %}<p><a class="back-link" href="{{ url_for('main.plan_detail', plan_id=plan_context.id) }}">← Kế hoạch: {{ plan_context.name }}</a></p>{% endif %}
-<div id="save-status" class="save-status" role="status" aria-live="polite" hidden></div>
 <div class="page-heading"><div><a class="back-link" href="{{ url_for('main.courses') }}">← Khóa học</a><h1>{{ course.name }}</h1><p class="muted">{{ course.description }}</p><p class="muted small">Tổng {{ '%g'|format(course.total_hours) }} giờ · Còn {{ '%g'|format(course.remaining_hours_total) }} giờ</p></div><span class="pill">Hoàn thành {{ display_progress }}%</span></div>
 <p class="muted small">Kế hoạch: {% if member_plans %}{% for plan in member_plans %}<a href="{{ url_for('main.plan_detail', plan_id=plan.id) }}">{{ plan.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Chưa thuộc kế hoạch nào · <a href="{{ url_for('main.plans') }}">Thêm vào kế hoạch</a>{% endif %}</p>
 <div class="two-col wide-left">
@@ -43,4 +42,3 @@
 </div>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='work_links.js') }}" defer></script><script src="{{ url_for('static', filename='course_detail.js') }}" defer></script>{% endblock %}

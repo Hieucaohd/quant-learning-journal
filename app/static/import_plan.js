@@ -1,17 +1,14 @@
-(() => {
+function initializeImportForm() {
   const input = document.querySelector("#plan-file");
   const name = document.querySelector("#plan-file-name");
-  if (!input || !name) return;
+  if (!input) return;
   input.addEventListener("change", () => {
     name.textContent = input.files?.[0]?.name || "Chưa chọn tệp";
   });
-})();
 
-(() => {
   const button = document.querySelector("#copy-ai-prompt");
   const prompt = document.querySelector("#ai-prompt");
   const status = document.querySelector("#copy-ai-prompt-status");
-  if (!button || !prompt || !status) return;
   button.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(prompt.value);
@@ -24,15 +21,12 @@
     }
     status.textContent = "Đã sao chép prompt.";
   });
-})();
 
-(() => {
   const mode = document.querySelector("#import-type");
   const plan = document.querySelector("#target-plan-field");
   const habitPlan = document.querySelector("#habit-plan-field");
   const habitKit = document.querySelector("#habit-kit-download");
   const habitSelect = habitPlan?.querySelector("select");
-  if (!mode || !plan) return;
   const update = () => {
     plan.hidden = mode.value !== "overwrite_course";
     const select = plan.querySelector("select");
@@ -49,4 +43,7 @@
     habitKit.href = url.href;
   });
   document.querySelector("#import-preview")?.scrollIntoView({block: "start"});
-})();
+}
+
+initializeImportForm();
+document.addEventListener("journal:render", initializeImportForm);

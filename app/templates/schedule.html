@@ -69,5 +69,3 @@
 <section class="card"><h2>Lịch sử thay đổi hạn hoàn thành</h2>{% if events %}<div class="table-wrap"><table><thead><tr><th>Thời điểm</th><th>Phần việc</th><th>Hạn cũ</th><th>Hạn mới</th><th>Lý do</th></tr></thead><tbody>{% for event in events %}<tr><td>{{ event.changed_at|localtime }}</td><td>{{ event.course_name }}{% if event.lecture_number %} · Bài {{ event.lecture_number }}{% endif %}{% if event.part_title %} · {{ event.part_title }}{% endif %}</td><td>{{ event.old_deadline or '—' }}</td><td>{{ event.new_deadline or '—' }}</td><td>{{ event.reason }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">Chưa có thay đổi.</p>{% endif %}<h3>Thay đổi giờ học</h3>{% if capacity_events %}<ul>{% for event in capacity_events %}<li>{{ event.created_at|localtime }} · {{ event.effective_date }} · {{ event.kind }}: {{ event.reason }}</li>{% endfor %}</ul>{% else %}<p class="empty">Chưa có thay đổi.</p>{% endif %}</section>
 </div>
 {% endblock %}
-
-{% block scripts %}<script src="{{ url_for('static', filename='schedule.js') }}" defer></script>{% endblock %}

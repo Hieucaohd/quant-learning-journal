@@ -15,5 +15,6 @@
     });
   }
   window.addEventListener("hashchange", openWork);
+  window.addEventListener("journal:render", openWork);
   openWork();
 })();

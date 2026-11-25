@@ -505,7 +505,7 @@ class ScheduleTest(unittest.TestCase):
                             page.index("Phần việc quá hạn cần xử lý"))
             self.assertIn('id="schedule-page"', page)
             self.assertIn('id="day-detail"', page)
-            self.assertIn('/static/schedule.js', page)
+            self.assertIn('/static/navigation.js', page)
             self.assertIn("Hôm nay mình cần làm gì?", page)
             self.assertIn("Mình đã bỏ lỡ gì?", page)
             self.assertIn("Có cần điều chỉnh gì không?", page)
