@@ -1,13 +1,15 @@
 import json
+from calendar import monthrange
 from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
 
+from . import habits
 from .auth import current_user_id
 from .db import get_db
 from .plan_import import TASK_TYPES
 from .scheduler import active_course_ids
-from .timezone import local_today
+from .timezone import local_today, to_local
 
 
 def course_progress(course):
@@ -80,6 +82,119 @@ def work_summary(work, start, end):
     return {"hours": round(sum(by_course.values()), 2),
             "by_course": {name: round(hours, 2) for name, hours in by_course.items()},
             "items": items}
+
+
+def _analysis_ranges(period, selected):
+    if period == "week":
+        start = selected - timedelta(days=selected.weekday())
+        end = start + timedelta(days=6)
+    elif period == "month":
+        start = selected.replace(day=1)
+        end = start.replace(day=monthrange(start.year, start.month)[1])
+    else:
+        start, end = date(selected.year, 1, 1), date(selected.year, 12, 31)
+
+    ranges = []
+    first = start
+    while first <= end:
+        if period == "week":
+            last, label = first, first.strftime("%d/%m")
+        elif period == "month":
+            last = min(end, first + timedelta(days=6 - first.weekday()))
+            label = (first.strftime("%d") if first == last
+                     else f"{first:%d}–{last:%d}")
+        else:
+            last = first.replace(day=monthrange(first.year, first.month)[1])
+            label = f"T{first.month}"
+        ranges.append((first, last, label))
+        first = last + timedelta(days=1)
+    return ranges
+
+
+def dashboard_analysis(data, work, period, selected, today):
+    ranges = _analysis_ranges(period, selected)
+    start, end = ranges[0][0], ranges[-1][1]
+    through = min(end, today)
+    start_key, end_key, today_key = start.isoformat(), through.isoformat(), today.isoformat()
+    by_day = {}
+    buckets = []
+    for first, last, label in ranges:
+        bucket = {"first": first, "last": last, "label": label, "completed": 0,
+                  "hours": 0, "postponed": 0}
+        buckets.append(bucket)
+        for offset in range((min(last, through) - first).days + 1):
+            by_day[(first + timedelta(days=offset)).isoformat()] = bucket
+    for item in work:
+        bucket = by_day.get(item["date"])
+        if bucket is not None:
+            bucket["completed"] += 1
+            bucket["hours"] += item["hours"]
+
+    # A lecture with parts is already represented by those parts.
+    parts = {("task", row["id"]): row for row in data["lecture_tasks"]}
+    split = {row["lecture_id"] for row in parts.values()}
+    items = {**parts, **{("lecture", row["id"]): row for row in data["lectures"]
+                         if row["id"] not in split}}
+    due = dict.fromkeys(("on_time", "late", "overdue", "today", "undated"), 0)
+    days_late = []
+    oldest_overdue = 0
+    for item in items.values():
+        deadline = item["deadline"]
+        if not deadline or not start_key <= deadline <= end_key:
+            continue
+        completed = item["completed_at"]
+        if item["status"] == "Hoàn thành" and not completed:
+            due["undated"] += 1
+        elif item["status"] == "Hoàn thành" and completed <= end_key:
+            if completed <= deadline:
+                due["on_time"] += 1
+            else:
+                due["late"] += 1
+                days_late.append((date.fromisoformat(completed) - date.fromisoformat(deadline)).days)
+        elif deadline == today_key:
+            due["today"] += 1
+        else:
+            due["overdue"] += 1
+            oldest_overdue = max(oldest_overdue, (through - date.fromisoformat(deadline)).days)
+
+    moved_items = set()
+    days_moved = []
+    for event in data["schedule_events"]:
+        old, new = event["old_deadline"], event["new_deadline"]
+        if event["kind"] == "hoàn thành" or not (old and new and old < new):
+            continue
+        key = (("task", event["task_id"]) if event["task_id"] is not None
+               else ("lecture", event["lecture_id"]))
+        if key not in items:
+            continue
+        bucket = by_day.get(to_local(event["changed_at"], "%Y-%m-%d"))
+        if bucket is not None:
+            bucket["postponed"] += 1
+            moved_items.add(key)
+            days_moved.append((date.fromisoformat(new) - date.fromisoformat(old)).days)
+
+    habit_plans = [plan["id"] for plan in data["study_plans"] if plan["kind"] == "habit"]
+    checkins = habits.summary(habits.occurrences(habit_plans, start, through, active_only=True))
+    checkins["recorded"] = checkins["done"] + checkins["missed"] + checkins["skipped"]
+    checkins["sessions"] = checkins["total"] + checkins["skipped"]
+    checkins["recorded_percent"] = (round(100 * checkins["recorded"] / checkins["sessions"])
+                                   if checkins["sessions"] else None)
+    due_total = sum(due.values())
+    finished_due = due["on_time"] + due["late"]
+    return {
+        "period": period, "selected": selected, "today": today, "start": start, "end": end,
+        "through": through, "previous": start - timedelta(days=1), "next": end + timedelta(days=1),
+        "buckets": buckets, "due": due, "due_total": due_total, "finished_due": finished_due,
+        "completion_percent": round(100 * finished_due / due_total) if due_total else None,
+        "punctual_percent": round(100 * due["on_time"] / finished_due) if finished_due else None,
+        "late_average": round(sum(days_late) / len(days_late), 1) if days_late else None,
+        "oldest_overdue": oldest_overdue,
+        "completed": sum(bucket["completed"] for bucket in buckets),
+        "hours": round(sum(bucket["hours"] for bucket in buckets), 2),
+        "postponed": len(days_moved), "moved_items": len(moved_items),
+        "move_average": round(sum(days_moved) / len(days_moved), 1) if days_moved else None,
+        "habits": checkins,
+    }
 
 
 def report_data():

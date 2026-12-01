@@ -22,3 +22,14 @@
 /* Keep the linked work visible when opening its enclosing lesson. */
 .lecture[id] { scroll-margin-top: 1rem; }
 .lecture:target { outline: 2px solid #548567; outline-offset: 4px; }
+
+button.button[aria-busy="true"] { position: relative; }
+button.button[aria-busy="true"]::after {
+  content: "…";
+  position: absolute;
+  inset-inline-end: .2em;
+  inset-block-end: .1em;
+  font-size: .85em;
+  line-height: 1;
+  pointer-events: none;
+}

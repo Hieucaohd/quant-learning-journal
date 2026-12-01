@@ -3,6 +3,7 @@
   const status = document.querySelector("#page-status");
   const controlSelector = "input:not([type=hidden]), select, textarea:not([hidden])";
   const drafts = new WeakMap();
+  const pendingButtons = new WeakMap();
   const scrollPositions = new Map();
   const saves = [];
   const feedback = new Map();
@@ -15,6 +16,22 @@
   let statusTimer;
 
   history.scrollRestoration = "manual";
+
+  function markPending(button) {
+    if (!button) return;
+    pendingButtons.set(button, (pendingButtons.get(button) || 0) + 1);
+    button.setAttribute("aria-busy", "true");
+  }
+
+  function clearPending(button) {
+    if (!button) return;
+    const remaining = pendingButtons.get(button) - 1;
+    if (remaining > 0) pendingButtons.set(button, remaining);
+    else {
+      pendingButtons.delete(button);
+      button.removeAttribute("aria-busy");
+    }
+  }
 
   function showSaveStatus() {
     clearTimeout(statusTimer);
@@ -112,6 +129,7 @@
       const choice = node.type === "checkbox" || node.type === "radio";
       return `input:${node.type}:${node.name}:${choice ? node.value : ""}`;
     }
+    if (tag === "button") return `button:${node.type}:${node.name}:${node.value}`;
     if (tag === "select" || tag === "textarea") return `${tag}:${node.name}`;
     if (tag === "option") return `option:${node.value}`;
     return tag;
@@ -155,7 +173,7 @@
     const selected = select && (draft
       ? Array.from(current.selectedOptions, option => option.value) : serverSelection);
     const keepAttribute = (name) => (name === "open" && current.localName === "details")
-      || (name === "aria-busy" && current.localName === "form");
+      || (name === "aria-busy" && (current.localName === "form" || pendingButtons.has(current)));
     for (const attr of Array.from(current.attributes)) {
       if (!keepAttribute(attr.name) && !next.hasAttribute(attr.name)) current.removeAttribute(attr.name);
     }
@@ -195,13 +213,14 @@
     }
   }
 
-  async function navigate(url, { fromHistory = false, refresh = false, submitted } = {}) {
+  async function navigate(url, { fromHistory = false, refresh = false, submitted, button } = {}) {
     navigation?.controller.abort();
     const controller = new AbortController();
     const requestedRevision = revision;
     navigation = { controller, refresh };
     if (!refresh) viewId += 1;
     if (!refresh) main.setAttribute("aria-busy", "true");
+    markPending(button);
 
     try {
       const page = await readPage(await fetch(url, { signal: controller.signal, cache: "no-store" }));
@@ -219,6 +238,7 @@
       else if (fromHistory) location.reload();
       else location.assign(url);
     } finally {
+      clearPending(button);
       if (navigation?.controller === controller) {
         navigation = null;
         main.removeAttribute("aria-busy");
@@ -299,6 +319,7 @@
         feedback.set("Không nhận được kết quả. Hãy kiểm tra dữ liệu trước khi thử lại.", true);
       }
       saves.shift();
+      clearPending(job.button);
       if (!saves.some(item => item.form === job.form)) job.form.removeAttribute("aria-busy");
       showSaveStatus();
     }
@@ -336,7 +357,7 @@
     }
     if (method === "GET") {
       url.search = fields.toString();
-      navigate(url, { submitted });
+      navigate(url, { submitted, button });
       return;
     }
     const enctype = button?.getAttribute("formenctype") || form.enctype;
@@ -355,11 +376,12 @@
     }
     if (!saves.length) feedback.clear();
     saves.push({
-      url, form, signature, body: enctype === "multipart/form-data" ? data : fields,
+      url, form, button, signature, body: enctype === "multipart/form-data" ? data : fields,
       drafts: submitted,
       origin: displayed, viewId: displayedViewId, planId: course?.dataset.planId,
       coursePath: course?.dataset.courseUrl && new URL(course.dataset.courseUrl, displayed).pathname,
     });
+    markPending(button);
     form.setAttribute("aria-busy", "true");
     showSaveStatus();
     if (saves.length === 1) processSaves();
@@ -372,7 +394,10 @@
   document.addEventListener("input", markDraft);
   document.addEventListener("change", (event) => {
     markDraft(event);
-    if (event.target.matches("#course-detail [data-autosubmit]")) event.target.form.requestSubmit();
+    if (event.target.matches("#course-detail [data-autosubmit]")) {
+      const form = event.target.form;
+      form.requestSubmit(form.querySelector("button[type=submit]") || undefined);
+    }
   });
 
   window.addEventListener("hashchange", () => {

@@ -8,6 +8,7 @@
   <section class="card stat"><span class="label">Tuần này</span><strong>{{ '%g'|format(week.hours) }} <small>giờ</small></strong><span class="muted">{{ week['items']|length }} việc hoàn thành · quỹ thời gian tuần này {{ '%g'|format(week_capacity) }} giờ</span></section>
   {% if has_habit_plans %}<section class="card stat"><span class="label">Việc theo dõi tuần này</span><strong>{{ habit_week.done }} <small>/ {{ habit_week.total }} buổi</small></strong><span class="muted">{{ habit_week.pending }} chưa đánh dấu · {{ habit_week.missed }} không làm · {{ habit_week.skipped }} nghỉ</span></section>{% endif %}
 </div>
+{% include '_dashboard_analytics.html' %}
 <div class="two-col">
 
   <section class="card">

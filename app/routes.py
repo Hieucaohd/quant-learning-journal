@@ -17,8 +17,8 @@ from . import habits, habit_import
 from .course_transfer import (apply_course_overwrite, inspect_course_overwrite,
                               parse_course_snapshot, snapshot_json)
 from .db import enroll_catalog_course, get_db, sync_lecture_hours
-from .reports import (build_export, completed_work, courses_with_progress, period_summary,
-                      report_data, streak, work_summary)
+from .reports import (build_export, completed_work, courses_with_progress, dashboard_analysis,
+                      period_summary, report_data, streak, work_summary)
 from .scheduler import (active_course_ids, allocation_segment_metadata, capacity_on,
                         course_deadlines, day_plan, ensure_plan, pending_missed, replan)
 from .timezone import local_today
@@ -251,6 +251,14 @@ def update_lecture_from_tasks(lecture_id, completed_day=None):
 
 @bp.get("/")
 def dashboard():
+    today = local_today()
+    period = request.args.get("period", "month")
+    try:
+        selected = date.fromisoformat(parse_date(request.args.get("date", today.isoformat())))
+    except ValueError:
+        abort(400)
+    if period not in ("week", "month", "year") or not date(1901, 1, 1) <= selected <= today:
+        abort(400)
     try:
         ensure_plan()
     except ValueError as exc:
@@ -263,7 +271,6 @@ def dashboard():
     current = next((c for c in courses if c["status"] == "Đang học"), None)
     if current is None:
         current = next((c for c in courses if c["display_progress"] < 100), None)
-    today = local_today()
     week_start = today - timedelta(days=today.weekday())
     week_days = [week_start + timedelta(days=offset) for offset in range(7)]
     work = completed_work()
@@ -277,11 +284,13 @@ def dashboard():
                        if c["status"] != "Hoàn thành" and c["id"] in projections]
     habit_plan_ids = [p["id"] for p in data["study_plans"]
                       if p["kind"] == "habit" and p["status"] == "Đang hoạt động"]
-    today_habits = habits.occurrences(habit_plan_ids, today, today)
-    habit_week = habits.summary(habits.occurrences(habit_plan_ids, week_days[0], week_days[-1]))
+    weekly_habits = habits.occurrences(habit_plan_ids, week_days[0], week_days[-1])
+    today_habits = [item for item in weekly_habits if item["date"] == today.isoformat()]
+    habit_week = habits.summary(weekly_habits)
     habit_progress = [{"date": entry["entry_date"]} for entry in data["habit_entries"]
                       if entry["status"] == "done"]
     return render_template("dashboard.html", current=current, courses=courses,
+                           analysis=dashboard_analysis(data, work, period, selected, today),
                            today_habits=today_habits, habit_week=habit_week,
                            has_habit_plans=bool(habit_plan_ids),
                            habit_statuses=habits.STATUSES,

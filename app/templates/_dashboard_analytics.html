@@ -1,0 +1,147 @@
+{% macro bars(field, name, unit, variant='') %}
+  {% set peak = analysis.buckets|map(attribute=field)|max %}
+  <div class="analytics-chart {{ variant }}" tabindex="0" role="group" aria-label="{{ name }}">
+    <ol class="analytics-plot">
+      {% for bucket in analysis.buckets %}
+        {% set value = bucket[field] %}
+        {% set dates = bucket.first.strftime('%d/%m') if bucket.first == bucket.last else
+          bucket.first.strftime('%d/%m') ~ ' – ' ~ bucket.last.strftime('%d/%m') %}
+        {% set future = bucket.first > analysis.through %}
+        {% set detail = 'Chưa đến kỳ' if future else value ~ ' ' ~ unit %}
+        {% if field == 'completed' and value %}{% set detail = detail ~ ' · ' ~ ('%g'|format(bucket.hours)) ~ ' giờ' %}{% endif %}
+        <li class="analytics-bar{% if future %} analytics-future{% endif %}"
+            title="{{ dates }} · {{ detail }}" aria-label="{{ dates }} · {{ detail }}">
+          <span class="analytics-track" aria-hidden="true">
+            <span class="analytics-fill" style="--height:{{ (value / peak * 100) if peak else 0 }}%">
+              {% if value %}<span>{{ value }}</span>{% endif %}
+            </span>
+          </span>
+          <span class="analytics-tick">{{ bucket.label }}</span>
+        </li>
+      {% endfor %}
+    </ol>
+  </div>
+{% endmacro %}
+
+{% set deadline_labels = [('on_time', 'Đúng hạn'), ('late', 'Hoàn thành trễ'), ('overdue', 'Còn quá hạn'),
+                          ('today', 'Đến hạn hôm nay'), ('undated', 'Thiếu ngày hoàn thành')] %}
+{% set habit_labels = [('done', 'Đã làm'), ('missed', 'Không làm'), ('pending', 'Chưa đánh dấu'), ('skipped', 'Nghỉ')] %}
+<section id="dashboard-analytics" class="analytics" aria-labelledby="analytics-heading">
+  <div class="analytics-header">
+    <div>
+      <h2 id="analytics-heading">Phân tích tiến độ</h2>
+      <p class="muted analytics-range"><time datetime="{{ analysis.start }}">{{ analysis.start.strftime('%d/%m/%Y') }}</time>
+        <span aria-hidden="true">–</span>
+        <time datetime="{{ analysis.end }}">{{ analysis.end.strftime('%d/%m/%Y') }}</time>
+        {% if analysis.through < analysis.end %}<small>· Dữ liệu đến {{ analysis.through.strftime('%d/%m') }}</small>{% endif %}
+      </p>
+    </div>
+    <div class="analytics-controls">
+      <form method="get" action="{{ url_for('main.dashboard', _anchor='dashboard-analytics') }}">
+        <label>Kỳ báo cáo
+          <select name="period">
+            {% for value, label in [('week', 'Tuần'), ('month', 'Tháng'), ('year', 'Năm')] %}
+              <option value="{{ value }}"{% if analysis.period == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Ngày trong kỳ
+          <input type="date" name="date" value="{{ analysis.selected }}" min="1901-01-01" max="{{ analysis.today }}" required>
+        </label>
+        <button class="button" type="submit">Xem</button>
+      </form>
+      <nav class="analytics-period" aria-label="Điều hướng kỳ báo cáo">
+        {% if analysis.previous.isoformat() >= '1901-01-01' %}
+          <a href="{{ url_for('main.dashboard', period=analysis.period, date=analysis.previous, _anchor='dashboard-analytics') }}">← Kỳ trước</a>
+        {% endif %}
+        {% if analysis.next <= analysis.today %}
+          <a href="{{ url_for('main.dashboard', period=analysis.period, _anchor='dashboard-analytics') }}">Kỳ này</a>
+          <a href="{{ url_for('main.dashboard', period=analysis.period, date=analysis.next, _anchor='dashboard-analytics') }}">Kỳ sau →</a>
+        {% endif %}
+      </nav>
+    </div>
+  </div>
+
+  <div class="analytics-grid">
+    <article class="card analytics-card">
+      <h3>Khối lượng hoàn thành</h3>
+      <p class="analytics-metric"><strong>{{ analysis.completed }}</strong> việc <span>· {{ '%g'|format(analysis.hours) }} giờ ước tính</span></p>
+      {% if analysis.completed %}
+        {{ bars('completed', 'Số việc theo ngày hoàn thành', 'việc') }}
+      {% else %}
+        <p class="analytics-empty">Chưa có việc ghi nhận hoàn thành trong kỳ.</p>
+      {% endif %}
+      <p class="muted small analytics-note">Theo ngày hoàn thành. Bài học có phần việc được tính theo từng phần.</p>
+    </article>
+
+    <article class="card analytics-card">
+      <h3>Kết quả theo hạn</h3>
+      {% if analysis.due_total %}
+        {% set arcs = namespace(end=0, stops=[]) %}
+        {% for key, label in deadline_labels %}
+          {% set next = arcs.end + analysis.due[key] / analysis.due_total * 100 %}
+          {% set arcs.stops = arcs.stops + ['var(--chart-' ~ key ~ ') ' ~ arcs.end ~ '% ' ~ next ~ '%'] %}
+          {% set arcs.end = next %}
+        {% endfor %}
+        <div class="analytics-due">
+          <div class="analytics-donut" style="--segments:{{ arcs.stops|join(',') }}">
+            <div><strong>{{ analysis.completion_percent }}%</strong><small>{{ analysis.finished_due }}/{{ analysis.due_total }} việc đã xong</small></div>
+          </div>
+          <ul class="analytics-legend">
+            {% for key, label in deadline_labels if analysis.due[key] or key in ('on_time', 'late', 'overdue') %}
+              <li><span class="analytics-swatch chart-{{ key }}"></span><span>{{ label }}</span><strong>{{ analysis.due[key] }}</strong></li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% if analysis.punctual_percent is not none %}
+          <p class="analytics-insight"><strong>{{ analysis.punctual_percent }}%</strong> số việc đã xong đúng hạn
+            {% if analysis.late_average is not none %}<span>· Trễ trung bình <strong>{{ '%g'|format(analysis.late_average) }} ngày</strong></span>{% endif %}
+          </p>
+        {% endif %}
+        {% if analysis.oldest_overdue %}
+          <p class="analytics-insight">Quá hạn lâu nhất <strong>{{ analysis.oldest_overdue }} ngày</strong></p>
+        {% endif %}
+      {% else %}
+        <p class="analytics-empty">Chưa có việc đến hạn trong phần kỳ đã qua.</p>
+      {% endif %}
+      <p class="muted small analytics-note">Theo hạn đang lưu, tính đến {{ analysis.through.strftime('%d/%m') }}.</p>
+    </article>
+
+    <article class="card analytics-card">
+      <h3>Lùi hạn</h3>
+      <p class="analytics-metric"><strong>{{ analysis.postponed }}</strong> lượt
+        {% if analysis.postponed %}<span>· {{ analysis.moved_items }} việc · Trung bình +{{ '%g'|format(analysis.move_average) }} ngày/lượt</span>{% endif %}
+      </p>
+      {% if analysis.postponed %}
+        {{ bars('postponed', 'Số lần lùi hạn theo ngày cập nhật', 'lượt', 'analytics-postponed') }}
+      {% else %}
+        <p class="analytics-empty">Chưa có lần lùi hạn nào trong kỳ.</p>
+      {% endif %}
+      <p class="muted small analytics-note">Theo ngày cập nhật hạn. Gồm thay đổi tự động và thủ công.</p>
+    </article>
+
+    {% set checkins = analysis.habits %}
+    <article class="card analytics-card">
+      <h3>Đánh dấu thói quen</h3>
+      {% if checkins.sessions %}
+        <div class="analytics-rates">
+          <p class="analytics-metric"><strong>{{ checkins.recorded_percent }}%</strong> đã đánh dấu <span>{{ checkins.recorded }}/{{ checkins.sessions }} buổi</span></p>
+          <p class="analytics-metric"><strong>{{ (checkins.percent|string ~ '%') if checkins.percent is not none else '—' }}</strong> đã làm <span>{{ checkins.done }}/{{ checkins.total }} buổi cần làm</span></p>
+        </div>
+        <div class="analytics-stacked" aria-hidden="true">
+          {% for key, label in habit_labels if checkins[key] %}
+            <span class="chart-{{ key }}" style="flex:{{ checkins[key] }}"></span>
+          {% endfor %}
+        </div>
+        <ul class="analytics-legend analytics-habit-legend">
+          {% for key, label in habit_labels %}
+            <li><span class="analytics-swatch chart-{{ key }}"></span><span>{{ label }}</span><strong>{{ checkins[key] }}</strong></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="analytics-empty">Chưa có buổi theo dõi đến hạn trong kỳ.</p>
+      {% endif %}
+      <p class="muted small analytics-note">Tỷ lệ đã làm tính trên các buổi cần làm. Kế hoạch tạm dừng chỉ tính buổi đã ghi.</p>
+    </article>
+  </div>
+</section>
