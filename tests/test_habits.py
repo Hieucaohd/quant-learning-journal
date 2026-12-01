@@ -100,6 +100,32 @@ class HabitsTest(unittest.TestCase):
         self.record(habit, "2026-11-02", "pending")
         self.assertEqual(self.rows("SELECT * FROM habit_entries"), [])
 
+    def test_habit_month_calendar_counts_statuses_and_distinguishes_future_days(self):
+        daily = self.add_habit(title="Mỗi ngày", weekday=[str(i) for i in range(7)],
+                               start_date="2026-10-30")
+        second = self.add_habit(title="Hoàn thành", weekday=["4"])
+        missed = self.add_habit(title="Không làm", weekday=["4"])
+        skipped = self.add_habit(title="Nghỉ", weekday=["4"])
+        self.add_habit(title="Chưa đánh dấu", weekday=["4"])
+        with self.app.app_context():
+            get_db().execute("UPDATE habits SET excluded_dates_json=? WHERE id=?",
+                             ('["2026-11-05"]', daily))
+            get_db().commit()
+        self.record(daily, "2026-10-31", "done")
+        for habit_id, state in ((daily, "done"), (second, "done"), (missed, "missed"), (skipped, "skipped")):
+            self.record(habit_id, "2026-11-06", state)
+
+        response, context = self.context(self.plan_url)
+        counts = context["calendar_counts"]
+        self.assertEqual(counts["2026-11-06"], {"done": 2, "missed": 1, "skipped": 1, "pending": 1})
+        self.assertEqual(counts["2026-11-07"], {"upcoming": 1})
+        self.assertNotIn("2026-11-05", counts)
+        self.assertEqual(counts["2026-10-31"], {"done": 1})
+        self.assertEqual(context["month_stats"]["done"], 2)
+        self.assertIn('id="habit-month-calendar"', response.text)
+        self.assertIn(f'href="{self.plan_url}?date=2026-11-07#habit-day-detail"', response.text)
+        self.assertIn(f'href="{self.plan_url}?date=2026-12-01#habit-month-calendar"', response.text)
+
     def test_background_check_ins_return_their_own_feedback(self):
         habit = self.add_habit()
         url = f"/habits/{habit}/entries"
@@ -171,6 +197,8 @@ class HabitsTest(unittest.TestCase):
             shared = self.client.get(f"/shared/plans/{self.plan_id}")
             self.assertEqual(shared.status_code, 200 if user == "alice" else 403)
             self.assertNotIn(f'action="/habits/{habit}/entries"', shared.get_data(as_text=True))
+            if user == "alice":
+                self.assertIn(f'href="/shared/plans/{self.plan_id}?date=2026-11-06#habit-day-detail"', shared.text)
             self.assertEqual(self.record(habit, "2026-11-06", "missed").status_code, 404)
             self.assertEqual(self.client.post(f"/habits/{habit}/end", data={"end_date":"2026-11-06"}).status_code, 404)
             schedule = self.client.get(f"/schedule?filter=1&plan_id={self.plan_id}")

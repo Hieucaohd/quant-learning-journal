@@ -7,8 +7,9 @@
   {% for label, stats in [('Tuần đang xem', week_stats), ('Tháng đang xem', month_stats)] %}<section class="card stat"><span class="label">{{ label }}</span><strong>{{ stats.done }} / {{ stats.total }} <small>buổi</small></strong><span class="muted small">{{ stats.percent ~ '%' if stats.percent is not none else 'Chưa có buổi cần thực hiện' }} · {{ stats.pending }} chưa đánh dấu · {{ stats.missed }} không làm · {{ stats.skipped }} nghỉ</span></section>{% endfor %}
 </div>
 <p class="muted small">Tỷ lệ chỉ tính các buổi đến hạn tới hôm nay. Ngày không có lịch và buổi đã chọn nghỉ được loại khỏi tổng cần thực hiện.</p>
+{% include '_habit_month_calendar.html' %}
 <div class="two-col wide-left habit-layout"><div class="stack">
-  <section class="card"><h2>Kết quả ngày {{ selected.isoformat() }}</h2>
+  <section class="card" id="habit-day-detail"><h2>Kết quả ngày {{ selected.isoformat() }}</h2>
     <form method="get" class="habit-date-nav"><label>Chọn ngày <input type="date" name="date" value="{{ selected.isoformat() }}" required></label><button class="button" type="submit">Xem</button><a href="{{ url_for(request.endpoint, plan_id=plan.id) }}">Hôm nay</a></form>
     <div class="period-nav"><a href="{{ url_for(request.endpoint, plan_id=plan.id, date=previous.isoformat()) }}">← Ngày trước</a><a href="{{ url_for(request.endpoint, plan_id=plan.id, date=following.isoformat()) }}">Ngày sau →</a></div>
     {% include '_habit_checkins.html' %}

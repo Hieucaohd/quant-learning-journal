@@ -19,6 +19,21 @@
 .habit-missed { background: #fff0ed; color: #a13d34; }
 .habit-skipped { background: #e6effa; color: #3c6799; }
 .habit-pending { background: #eef0ed; color: #69766d; }
+.habit-upcoming { background: #efe8fa; color: #634782; }
+.habit-month, #habit-day-detail { scroll-margin-top: 16px; }
+.habit-month-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px; }
+.habit-month-heading h2 { margin: 0; }
+.habit-month-nav { flex: 0 1 auto; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
+.habit-month-legend { display: flex; flex-wrap: wrap; gap: 5px 14px; list-style: none; padding: 0; margin: 12px 0; }
+.habit-month-legend li { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #526257; }
+.habit-month .calendar-day { min-height: 68px; gap: 4px; }
+.habit-month .calendar-day.outside { opacity: 1; background: #f6f8f5; }
+.habit-month .calendar-day.outside > strong { color: #68776d; }
+.habit-month .calendar-day.today > strong { color: white; }
+.habit-month .calendar-day:hover { background: #f1f7f1; }
+.habit-month .calendar-day.selected, .habit-month .calendar-day:focus-visible { outline: 2px solid #43855a; outline-offset: -2px; }
+.habit-month-counts { display: flex; flex-wrap: wrap; gap: 3px; }
+.habit-month-chip { display: inline-flex; justify-content: center; min-width: 20px; padding: 1px 5px; border-radius: 4px; white-space: pre; font-size: 11px; font-weight: 700; line-height: 1.4; }
 .habit-week td { text-align: center; }
 .habit-week th { white-space: nowrap; }
 .calendar-habits { display: block; color: #6b4f91; font-size: 11px; margin-top: 5px; }
@@ -30,4 +45,10 @@
 @media (max-width: 540px) {
   .habit-stats { grid-template-columns: 1fr; }
   .habit-checkin .section-heading { align-items: start; flex-direction: column; }
+  .habit-month { padding: 12px; }
+  .habit-month .calendar-grid { gap: 3px; }
+  .habit-month .calendar-day { min-height: 56px; padding: 3px; gap: 2px; }
+  .habit-month .calendar-day.today > strong { width: 19px; height: 19px; line-height: 19px; }
+  .habit-month-counts { gap: 2px; }
+  .habit-month-chip { min-width: 0; padding: 1px 2px; font-size: 10px; }
 }

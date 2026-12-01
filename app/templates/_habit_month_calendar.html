@@ -1,0 +1,52 @@
+{% set statuses = [('done', '✓', habit_statuses.done), ('missed', '×', habit_statuses.missed),
+                   ('skipped', '–', habit_statuses.skipped), ('pending', '…', habit_statuses.pending),
+                   ('upcoming', '○', 'Sắp tới')] %}
+<section class="card habit-month" id="habit-month-calendar" aria-labelledby="habit-month-heading">
+  <div class="habit-month-heading">
+    <h2 id="habit-month-heading">Lịch tháng {{ selected.strftime('%m/%Y') }}</h2>
+    <nav class="habit-month-nav" aria-label="Chuyển tháng">
+      {% if prev_month.year >= 1901 %}
+        <a href="{{ url_for(request.endpoint, plan_id=plan.id, date=prev_month.isoformat(), _anchor='habit-month-calendar') }}">← Tháng trước</a>
+      {% endif %}
+      <a href="{{ url_for(request.endpoint, plan_id=plan.id, _anchor='habit-month-calendar') }}">Hôm nay</a>
+      {% if next_month.year <= 9998 %}
+        <a href="{{ url_for(request.endpoint, plan_id=plan.id, date=next_month.isoformat(), _anchor='habit-month-calendar') }}">Tháng sau →</a>
+      {% endif %}
+    </nav>
+  </div>
+  <ul class="habit-month-legend" aria-label="Chú thích trạng thái">
+    {% for state, symbol, label in statuses %}
+      <li><span class="habit-month-chip habit-{{ state }}" aria-hidden="true">{{ symbol }}</span>{{ label }}</li>
+    {% endfor %}
+  </ul>
+  <div class="calendar-grid">
+    {% for label in ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] %}
+      <span class="calendar-weekday" title="{{ weekdays[loop.index0] }}">{{ label }}</span>
+    {% endfor %}
+    {% for week in calendar_weeks %}
+      {% for day in week %}
+        {% set key = day.isoformat() %}
+        {% set counts = calendar_counts.get(key, {}) %}
+        {% set desc = namespace(labels=[]) %}
+        {% for state, symbol, label in statuses if counts.get(state) %}
+          {% set desc.labels = desc.labels + [counts[state] ~ ' ' ~ (label|lower)] %}
+        {% endfor %}
+        {% set description = day.strftime('%d/%m/%Y') ~ ' · ' ~ (desc.labels|join(', ') or 'Không có buổi') %}
+        {% set tag = 'a' if 1901 <= day.year <= 9998 else 'span' %}
+        <{{ tag }} class="calendar-day{% if day.month != selected.month %} outside{% endif %}{% if day == selected %} selected{% endif %}{% if day == today %} today{% endif %}"
+          data-render-key="habit-calendar-{{ key }}" title="{{ description }}"
+          {% if tag == 'a' %}href="{{ url_for(request.endpoint, plan_id=plan.id, date=key, _anchor='habit-day-detail') }}"
+            aria-label="{{ description }}"{% if day == selected %} aria-current="true"{% endif %}{% endif %}>
+          <strong>{{ day.day }}</strong>
+          {% if counts %}
+            <span class="habit-month-counts" aria-hidden="true">
+              {% for state, symbol, label in statuses if counts.get(state) %}
+                <span class="habit-month-chip habit-{{ state }}">{{ symbol }} {{ counts[state] }}</span>
+              {% endfor %}
+            </span>
+          {% endif %}
+        </{{ tag }}>
+      {% endfor %}
+    {% endfor %}
+  </div>
+</section>

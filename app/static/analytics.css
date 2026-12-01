@@ -28,8 +28,8 @@
 
 .analytics-controls { display: grid; gap: 7px; }
 .analytics-controls form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
-.analytics-controls label { display: grid; gap: 3px; color: #526257; font-size: 12px; }
-.analytics-controls select, .analytics-controls input {
+:is(.analytics-controls, .analytics-scope) label { display: grid; gap: 3px; color: #526257; font-size: 12px; }
+:is(.analytics-controls, .analytics-scope) select, .analytics-controls input {
   min-height: 38px;
   padding: 6px 8px;
   border: 1px solid #cbd9cf;
@@ -44,7 +44,34 @@
 .analytics-period { display: flex; flex-wrap: wrap; gap: 6px 15px; justify-content: flex-end; font-size: 13px; }
 .analytics-period a { font-weight: 650; }
 
+.analytics-scope {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid #dce6dd;
+  border-radius: 10px;
+  background: #f2f6f1;
+}
+
+.analytics-scope-heading, .analytics-scope-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  color: #34483e;
+  font-size: 13px;
+}
+
+.analytics-scope-heading { justify-content: space-between; margin-bottom: 9px; }
+.analytics-scope-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); gap: 8px 12px; }
+.analytics-scope-fields form { min-width: 0; }
+.analytics-scope-fields select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.analytics-scope-fields noscript .button { margin-top: 6px; }
+.analytics-scope-summary { margin-top: 11px; }
+.analytics-scope-summary a { font-weight: 650; }
+
 .analytics-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; }
+.analytics-grid.analytics-habit { grid-template-columns: minmax(0, 1fr); }
+.analytics-study [data-render-key="analytics-moves"] { grid-column: 1 / -1; }
 .analytics .analytics-card { display: flex; flex-direction: column; margin: 0; padding: 19px 20px; }
 .analytics-card h3 { margin: 0 0 9px; font-size: 17px; }
 .analytics-metric { margin: 0 0 10px; color: #34483e; }

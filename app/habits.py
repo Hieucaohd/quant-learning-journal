@@ -1,5 +1,7 @@
 """Recurring check-ins, independent of the hourly study scheduler."""
 import json
+from calendar import Calendar
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 
 from flask import abort, flash, redirect, render_template, request, url_for
@@ -41,11 +43,13 @@ def is_due(habit, day):
             and day.isoformat() not in habit.get("excluded_dates", []))
 
 
-def occurrences(plan_ids, start, end, active_only=False):
+def occurrences(plan_ids, start, end, active_only=False, *, habit_id=None):
     """Build a bounded calendar; recorded results remain visible while paused."""
     if end < start or (end - start).days > 366:
         raise ValueError("Chỉ xem tối đa một năm mỗi lần")
     habits = habits_for_plans(plan_ids)
+    if habit_id is not None:
+        habits = [habit for habit in habits if habit["id"] == habit_id]
     if not habits:
         return []
     marks = ",".join("?" for _ in habits)
@@ -114,21 +118,32 @@ def selected_day():
 
 def render_plan(plan, readonly=False):
     day = selected_day()
+    today = local_today()
     week_start = day - timedelta(days=day.weekday())
-    week_end = week_start + timedelta(days=6)
+    week_days = [week_start + timedelta(days=i) for i in range(7)]
+    week_keys = {value.isoformat() for value in week_days}
     month_start = day.replace(day=1)
     next_month = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
-    month_end = next_month - timedelta(days=1)
+    calendar_weeks = Calendar().monthdatescalendar(day.year, day.month)
+    calendar_items = occurrences([plan["id"]], calendar_weeks[0][0], calendar_weeks[-1][-1])
+    calendar_counts = defaultdict(Counter)
+    for item in calendar_items:
+        status = "upcoming" if item["future"] and item["status"] == "pending" else item["status"]
+        calendar_counts[item["date"]][status] += 1
+    week_items = [item for item in calendar_items if item["date"] in week_keys]
+    month_start_key, next_month_key = month_start.isoformat(), next_month.isoformat()
+    month_items = [item for item in calendar_items if month_start_key <= item["date"] < next_month_key]
     habits = habits_for_plans([plan["id"]])
     for habit in habits:
-        habit["streak"] = current_streak(habit)
-    week_items = occurrences([plan["id"]], week_start, week_end)
+        habit["streak"] = current_streak(habit, today)
     return render_template("habit_plan.html", plan=plan, readonly=readonly, habits=habits,
-                           selected=day, today=local_today(), weekdays=WEEKDAYS,
-                           habit_statuses=STATUSES, day_habits=occurrences([plan["id"]], day, day),
-                           week_stats=summary(week_items),
-                           month_stats=summary(occurrences([plan["id"]], month_start, month_end)),
-                           week_days=[week_start + timedelta(days=i) for i in range(7)],
+                           selected=day, today=today, weekdays=WEEKDAYS,
+                           habit_statuses=STATUSES,
+                           day_habits=[item for item in week_items if item["date"] == day.isoformat()],
+                           week_stats=summary(week_items), month_stats=summary(month_items),
+                           calendar_weeks=calendar_weeks, calendar_counts=calendar_counts,
+                           prev_month=month_start - timedelta(days=1), next_month=next_month,
+                           week_days=week_days,
                            week_lookup={(i["id"], i["date"]): i for i in week_items},
                            previous=day-timedelta(days=1), following=day+timedelta(days=1),
                            shared_with=get_db().execute("""SELECT u.id,u.username,u.display_name

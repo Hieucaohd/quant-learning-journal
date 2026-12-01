@@ -23,6 +23,10 @@
   </div>
 {% endmacro %}
 
+{% macro hidden_filters(filters) %}
+  {% for name, value in filters.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+{% endmacro %}
+
 {% set deadline_labels = [('on_time', 'Đúng hạn'), ('late', 'Hoàn thành trễ'), ('overdue', 'Còn quá hạn'),
                           ('today', 'Đến hạn hôm nay'), ('undated', 'Thiếu ngày hoàn thành')] %}
 {% set habit_labels = [('done', 'Đã làm'), ('missed', 'Không làm'), ('pending', 'Chưa đánh dấu'), ('skipped', 'Nghỉ')] %}
@@ -38,6 +42,7 @@
     </div>
     <div class="analytics-controls">
       <form method="get" action="{{ url_for('main.dashboard', _anchor='dashboard-analytics') }}">
+        {{ hidden_filters(analysis.scope.query) }}
         <label>Kỳ báo cáo
           <select name="period">
             {% for value, label in [('week', 'Tuần'), ('month', 'Tháng'), ('year', 'Năm')] %}
@@ -52,18 +57,69 @@
       </form>
       <nav class="analytics-period" aria-label="Điều hướng kỳ báo cáo">
         {% if analysis.previous.isoformat() >= '1901-01-01' %}
-          <a href="{{ url_for('main.dashboard', period=analysis.period, date=analysis.previous, _anchor='dashboard-analytics') }}">← Kỳ trước</a>
+          <a href="{{ url_for('main.dashboard', period=analysis.period, date=analysis.previous, _anchor='dashboard-analytics', **analysis.scope.query) }}">← Kỳ trước</a>
         {% endif %}
         {% if analysis.next <= analysis.today %}
-          <a href="{{ url_for('main.dashboard', period=analysis.period, _anchor='dashboard-analytics') }}">Kỳ này</a>
-          <a href="{{ url_for('main.dashboard', period=analysis.period, date=analysis.next, _anchor='dashboard-analytics') }}">Kỳ sau →</a>
+          <a href="{{ url_for('main.dashboard', period=analysis.period, _anchor='dashboard-analytics', **analysis.scope.query) }}">Kỳ này</a>
+          <a href="{{ url_for('main.dashboard', period=analysis.period, date=analysis.next, _anchor='dashboard-analytics', **analysis.scope.query) }}">Kỳ sau →</a>
         {% endif %}
       </nav>
     </div>
   </div>
 
-  <div class="analytics-grid">
-    <article class="card analytics-card">
+  {% if analysis.scope.fields %}
+    <div class="analytics-scope" role="group" aria-labelledby="analytics-scope-label">
+      <div class="analytics-scope-heading">
+        <strong id="analytics-scope-label">Phạm vi phân tích</strong>
+        {% if analysis.scope.query %}
+          <a href="{{ url_for('main.dashboard', period=analysis.period, date=analysis.selected, _anchor='dashboard-analytics') }}">Xóa bộ lọc phạm vi</a>
+        {% endif %}
+      </div>
+      <div class="analytics-scope-fields">
+        {% for field in analysis.scope.fields %}
+          <form method="get" action="{{ url_for('main.dashboard', _anchor='dashboard-analytics') }}"
+                data-analytics-scope data-render-key="analytics-{{ field.name }}">
+            <input type="hidden" name="period" value="{{ analysis.period }}">
+            <input type="hidden" name="date" value="{{ analysis.selected }}">
+            {{ hidden_filters(field.parents) }}
+            <label>{{ field.label }}
+              <select name="{{ field.name }}">
+                <option value="">{{ field.all_label }}</option>
+                {% for id, label in field.choices %}
+                  <option value="{{ id }}"{% if analysis.scope.query.get(field.name) == id %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <noscript><button type="submit" class="button">Áp dụng</button></noscript>
+          </form>
+        {% endfor %}
+      </div>
+      {% set detail = analysis.scope.detail %}
+      {% set selection = analysis.scope.query %}
+      {% if detail %}
+        {% set work_anchor = 'task-' ~ selection.task_id if selection.task_id else
+          ('lecture-' ~ selection.lecture_id if selection.lecture_id else None) %}
+        <div class="analytics-scope-summary">
+          <span>Hiện tại · {{ detail.status }}</span>
+          {% if detail.display_progress is defined %}
+            <span>Tiến độ hiện tại {{ detail.display_progress }}%</span>
+          {% else %}
+            <span>Còn {{ '%g'|format(detail.remaining_hours) }} / {{ '%g'|format(detail.estimated_hours) }} giờ</span>
+            {% if detail.deadline %}<span>Hạn {{ detail.deadline }}</span>{% endif %}
+            {% if detail.completed_at %}<span>Hoàn thành {{ detail.completed_at }}</span>{% endif %}
+          {% endif %}
+          <a href="{{ url_for('main.plan_course_detail', plan_id=selection.plan_id, course_id=selection.course_id, _anchor=work_anchor)
+            if selection.plan_id else url_for('main.course_detail', course_id=selection.course_id, _anchor=work_anchor) }}">
+            {{ 'Mở phần việc' if selection.task_id else ('Mở bài học' if selection.lecture_id else 'Mở khóa học') }} →
+          </a>
+        </div>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  <div class="analytics-grid analytics-{{ analysis.scope.kind }}">
+    {% if analysis.scope.kind != 'habit' %}
+    <article class="card analytics-card" data-render-key="analytics-completions">
       <h3>Khối lượng hoàn thành</h3>
       <p class="analytics-metric"><strong>{{ analysis.completed }}</strong> việc <span>· {{ '%g'|format(analysis.hours) }} giờ ước tính</span></p>
       {% if analysis.completed %}
@@ -74,7 +130,7 @@
       <p class="muted small analytics-note">Theo ngày hoàn thành. Bài học có phần việc được tính theo từng phần.</p>
     </article>
 
-    <article class="card analytics-card">
+    <article class="card analytics-card" data-render-key="analytics-due">
       <h3>Kết quả theo hạn</h3>
       {% if analysis.due_total %}
         {% set arcs = namespace(end=0, stops=[]) %}
@@ -107,7 +163,7 @@
       <p class="muted small analytics-note">Theo hạn đang lưu, tính đến {{ analysis.through.strftime('%d/%m') }}.</p>
     </article>
 
-    <article class="card analytics-card">
+    <article class="card analytics-card" data-render-key="analytics-moves">
       <h3>Lùi hạn</h3>
       <p class="analytics-metric"><strong>{{ analysis.postponed }}</strong> lượt
         {% if analysis.postponed %}<span>· {{ analysis.moved_items }} việc · Trung bình +{{ '%g'|format(analysis.move_average) }} ngày/lượt</span>{% endif %}
@@ -119,9 +175,11 @@
       {% endif %}
       <p class="muted small analytics-note">Theo ngày cập nhật hạn. Gồm thay đổi tự động và thủ công.</p>
     </article>
+    {% endif %}
 
+    {% if analysis.scope.kind != 'study' %}
     {% set checkins = analysis.habits %}
-    <article class="card analytics-card">
+    <article class="card analytics-card" data-render-key="analytics-checkins">
       <h3>Đánh dấu thói quen</h3>
       {% if checkins.sessions %}
         <div class="analytics-rates">
@@ -138,10 +196,14 @@
             <li><span class="analytics-swatch chart-{{ key }}"></span><span>{{ label }}</span><strong>{{ checkins[key] }}</strong></li>
           {% endfor %}
         </ul>
+        {% if analysis.scope.kind == 'habit' and checkins.done %}
+          {{ bars('habit_done', 'Số buổi đã làm theo thời gian', 'buổi đã làm') }}
+        {% endif %}
       {% else %}
         <p class="analytics-empty">Chưa có buổi theo dõi đến hạn trong kỳ.</p>
       {% endif %}
       <p class="muted small analytics-note">Tỷ lệ đã làm tính trên các buổi cần làm. Kế hoạch tạm dừng chỉ tính buổi đã ghi.</p>
     </article>
+    {% endif %}
   </div>
 </section>

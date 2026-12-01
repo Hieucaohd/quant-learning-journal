@@ -111,7 +111,61 @@ def _analysis_ranges(period, selected):
     return ranges
 
 
-def dashboard_analysis(data, work, period, selected, today):
+def dashboard_scope(data, filters):
+    fields = []
+    query = {}
+
+    def add_field(name, label, all_label, rows, display):
+        selected = next((row for row in rows if row["id"] == filters.get(name)), None)
+        if name in filters and selected is None:
+            raise LookupError(name)
+        if rows:
+            fields.append({"name": name, "label": label, "all_label": all_label,
+                           "parents": dict(query), "choices": [(row["id"], display(row)) for row in rows]})
+        if selected:
+            query[name] = selected["id"]
+        return selected
+
+    plan = add_field("plan_id", "Kế hoạch", "Tất cả kế hoạch",
+                     data["study_plans"], lambda row: row["name"])
+    kind = plan["kind"] if plan else "all"
+    course_ids = set()
+    detail = None
+    if kind == "habit":
+        available = [row for row in data["habits"] if row["plan_id"] == plan["id"]]
+        add_field("habit_id", "Việc theo dõi", "Tất cả việc theo dõi", available,
+                  lambda row: row["title"])
+    else:
+        members = {row["course_id"] for row in data["plan_courses"]
+                   if plan and row["plan_id"] == plan["id"]}
+        courses = [row for row in data["courses"] if not plan or row["id"] in members]
+        course = add_field("course_id", "Khóa học", "Tất cả khóa học", courses, lambda row: row["name"])
+        course_ids = {course["id"]} if course else {row["id"] for row in courses}
+        if course:
+            kind = "study"
+            lessons = [row for row in data["lectures"] if row["course_id"] == course["id"]]
+            lesson = add_field("lecture_id", "Bài học", "Tất cả bài học", lessons, _analysis_lesson_label)
+            task = None
+            if lesson:
+                tasks = [row for row in data["lecture_tasks"] if row["lecture_id"] == lesson["id"]]
+                task = add_field("task_id", "Phần việc", "Tất cả phần việc", tasks,
+                                 lambda row: f"{row['position']}. {row['title']}")
+            detail = task or lesson or course
+
+    if query != filters:
+        raise LookupError("Phạm vi phân tích")
+    habit_plans = [row["id"] for row in data["study_plans"]
+                   if kind != "study" and row["kind"] == "habit" and (not plan or row["id"] == plan["id"])]
+    return {"fields": fields, "query": query, "course_ids": course_ids,
+            "habit_plans": habit_plans, "kind": kind, "detail": detail}
+
+
+def _analysis_lesson_label(row):
+    number = f"Bài {row['lecture_number']}"
+    return f"{number} · {row['title']}" if row["title"] and row["title"] != number else number
+
+
+def dashboard_analysis(data, scope, period, selected, today):
     ranges = _analysis_ranges(period, selected)
     start, end = ranges[0][0], ranges[-1][1]
     through = min(end, today)
@@ -120,29 +174,31 @@ def dashboard_analysis(data, work, period, selected, today):
     buckets = []
     for first, last, label in ranges:
         bucket = {"first": first, "last": last, "label": label, "completed": 0,
-                  "hours": 0, "postponed": 0}
+                  "hours": 0, "postponed": 0, "habit_done": 0}
         buckets.append(bucket)
         for offset in range((min(last, through) - first).days + 1):
             by_day[(first + timedelta(days=offset)).isoformat()] = bucket
-    for item in work:
-        bucket = by_day.get(item["date"])
-        if bucket is not None:
-            bucket["completed"] += 1
-            bucket["hours"] += item["hours"]
-
     # A lecture with parts is already represented by those parts.
-    parts = {("task", row["id"]): row for row in data["lecture_tasks"]}
-    split = {row["lecture_id"] for row in parts.values()}
-    items = {**parts, **{("lecture", row["id"]): row for row in data["lectures"]
-                         if row["id"] not in split}}
+    lesson_id = scope["query"].get("lecture_id")
+    task_id = scope["query"].get("task_id")
+    lessons = {row["id"]: row for row in data["lectures"]
+               if row["course_id"] in scope["course_ids"] and (lesson_id is None or row["id"] == lesson_id)}
+    split = {row["lecture_id"] for row in data["lecture_tasks"]}
+    items = {("lecture", key): row for key, row in lessons.items() if key not in split}
+    items.update({("task", row["id"]): row for row in data["lecture_tasks"]
+                  if row["lecture_id"] in lessons and (task_id is None or row["id"] == task_id)})
     due = dict.fromkeys(("on_time", "late", "overdue", "today", "undated"), 0)
     days_late = []
     oldest_overdue = 0
     for item in items.values():
+        completed = item["completed_at"] if item["status"] == "Hoàn thành" else None
+        bucket = by_day.get(completed)
+        if bucket is not None:
+            bucket["completed"] += 1
+            bucket["hours"] += item["estimated_hours"]
         deadline = item["deadline"]
         if not deadline or not start_key <= deadline <= end_key:
             continue
-        completed = item["completed_at"]
         if item["status"] == "Hoàn thành" and not completed:
             due["undated"] += 1
         elif item["status"] == "Hoàn thành" and completed <= end_key:
@@ -173,8 +229,12 @@ def dashboard_analysis(data, work, period, selected, today):
             moved_items.add(key)
             days_moved.append((date.fromisoformat(new) - date.fromisoformat(old)).days)
 
-    habit_plans = [plan["id"] for plan in data["study_plans"] if plan["kind"] == "habit"]
-    checkins = habits.summary(habits.occurrences(habit_plans, start, through, active_only=True))
+    occurrences = habits.occurrences(scope["habit_plans"], start, through, active_only=True,
+                                    habit_id=scope["query"].get("habit_id"))
+    for occurrence in occurrences:
+        if occurrence["status"] == "done":
+            by_day[occurrence["date"]]["habit_done"] += 1
+    checkins = habits.summary(occurrences)
     checkins["recorded"] = checkins["done"] + checkins["missed"] + checkins["skipped"]
     checkins["sessions"] = checkins["total"] + checkins["skipped"]
     checkins["recorded_percent"] = (round(100 * checkins["recorded"] / checkins["sessions"])
@@ -183,6 +243,7 @@ def dashboard_analysis(data, work, period, selected, today):
     finished_due = due["on_time"] + due["late"]
     return {
         "period": period, "selected": selected, "today": today, "start": start, "end": end,
+        "scope": scope,
         "through": through, "previous": start - timedelta(days=1), "next": end + timedelta(days=1),
         "buckets": buckets, "due": due, "due_total": due_total, "finished_due": finished_due,
         "completion_percent": round(100 * finished_due / due_total) if due_total else None,

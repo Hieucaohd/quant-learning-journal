@@ -18,7 +18,7 @@ from .course_transfer import (apply_course_overwrite, inspect_course_overwrite,
                               parse_course_snapshot, snapshot_json)
 from .db import enroll_catalog_course, get_db, sync_lecture_hours
 from .reports import (build_export, completed_work, courses_with_progress, dashboard_analysis,
-                      period_summary, report_data, streak, work_summary)
+                      dashboard_scope, period_summary, report_data, streak, work_summary)
 from .scheduler import (active_course_ids, allocation_segment_metadata, capacity_on,
                         course_deadlines, day_plan, ensure_plan, pending_missed, replan)
 from .timezone import local_today
@@ -255,6 +255,8 @@ def dashboard():
     period = request.args.get("period", "month")
     try:
         selected = date.fromisoformat(parse_date(request.args.get("date", today.isoformat())))
+        filters = {key: int(request.args[key]) for key in
+                   ("plan_id", "course_id", "lecture_id", "task_id", "habit_id") if request.args.get(key)}
     except ValueError:
         abort(400)
     if period not in ("week", "month", "year") or not date(1901, 1, 1) <= selected <= today:
@@ -265,6 +267,10 @@ def dashboard():
         get_db().rollback()
         flash(str(exc), "error")
     data = report_data()
+    try:
+        scope = dashboard_scope(data, filters)
+    except LookupError:
+        abort(404)
     journals = data["journals"]
     active_ids = set(active_course_ids())
     courses = [course for course in data["courses"] if course["id"] in active_ids]
@@ -290,7 +296,7 @@ def dashboard():
     habit_progress = [{"date": entry["entry_date"]} for entry in data["habit_entries"]
                       if entry["status"] == "done"]
     return render_template("dashboard.html", current=current, courses=courses,
-                           analysis=dashboard_analysis(data, work, period, selected, today),
+                           analysis=dashboard_analysis(data, scope, period, selected, today),
                            today_habits=today_habits, habit_week=habit_week,
                            has_habit_plans=bool(habit_plan_ids),
                            habit_statuses=habits.STATUSES,
