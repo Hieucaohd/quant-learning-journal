@@ -2,7 +2,7 @@ import os
 import sys
 from pathlib import Path
 
-from flask import Flask
+from flask import Flask, get_flashed_messages, jsonify, request
 from dotenv import load_dotenv
 
 
@@ -79,6 +79,15 @@ def create_app(test_config=None):
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(bp)
+
+    @app.after_request
+    def background_form_redirect(response):
+        if (request.method == "POST" and request.headers.get("X-Journal-Form") == "1"
+                and response.status_code in (302, 303) and response.location):
+            # Return feedback with its own write so a concurrent page load cannot consume it.
+            return jsonify(destination=response.location,
+                           messages=get_flashed_messages(with_categories=True))
+        return response
 
     @app.errorhandler(404)
     def not_found(_error):

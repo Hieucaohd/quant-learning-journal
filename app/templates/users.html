@@ -4,7 +4,7 @@
 <div class="page-heading"><div><p class="eyebrow">QUẢN TRỊ</p><h1>Người dùng</h1><p class="muted">Quản trị viên có thể xem tiến độ của mọi tài khoản.</p></div></div>
 <div class="two-col wide-left">
   <section class="card"><h2>Danh sách tài khoản</h2><div class="user-list">
-    {% set admin_count = users|selectattr('role', 'equalto', 'admin')|list|length %}{% for user in users %}<div class="user-row">
+    {% set admin_count = users|selectattr('role', 'equalto', 'admin')|list|length %}{% for user in users %}<div class="user-row" data-render-key="user-{{ user.id }}">
       <div class="user-row-head"><span><strong>{{ user.display_name or user.username }}</strong><small>Tên đăng nhập: <b>@{{ user.username }}</b> · {{ 'Quản trị viên' if user.role == 'admin' else 'Người dùng' }} · {{ user.course_count }} khóa học · {{ user.plan_count }} kế hoạch</small></span><a class="button" href="{{ url_for('auth.user_progress', user_id=user.id) }}">Xem tiến độ</a></div>
       <div class="user-row-actions">
         <form method="post" action="{{ url_for('auth.update_display_name', user_id=user.id) }}" class="inline-form"><input name="display_name" value="{{ user.display_name }}" maxlength="80" placeholder="Tên hiển thị" aria-label="Tên hiển thị của @{{ user.username }}"><button class="button" type="submit">Lưu tên</button></form>

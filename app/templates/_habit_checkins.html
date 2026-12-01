@@ -1,5 +1,5 @@
 {% for item in day_habits %}
-<article class="habit-checkin" id="habit-{{ item.id }}">
+<article class="habit-checkin" id="habit-{{ item.id }}" data-render-key="habit-{{ item.id }}-{{ item.date }}">
   <div class="section-heading"><div><strong>{{ item.title }}</strong><p class="muted small">{{ item.plan_name }}{% if item.owner_user_id != g.user.id %} · @{{ item.owner_name }} · chỉ xem{% endif %}</p></div><span class="pill habit-{{ item.status }}">{{ habit_statuses[item.status] }}</span></div>
   {% if item.description %}<p class="habit-note">{{ item.description }}</p>{% endif %}
   {% if habit_return|default('plan') == 'schedule' %}<p><a class="button button-dark" href="{{ url_for('main.plan_detail' if item.owner_user_id == g.user.id else 'main.shared_plan', plan_id=item.plan_id, date=item.date, _anchor='habit-' ~ item.id) }}">Mở phần việc trong kế hoạch →</a></p>{% endif %}

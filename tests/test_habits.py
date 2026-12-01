@@ -100,6 +100,26 @@ class HabitsTest(unittest.TestCase):
         self.record(habit, "2026-11-02", "pending")
         self.assertEqual(self.rows("SELECT * FROM habit_entries"), [])
 
+    def test_background_check_ins_return_their_own_feedback(self):
+        habit = self.add_habit()
+        url = f"/habits/{habit}/entries"
+        headers = {"X-Journal-Form": "1"}
+        complete = self.client.post(url, data={"date": "2026-11-06", "status": "done"},
+                                    headers=headers)
+        invalid = self.client.post(url, data={"date": "2026-11-06", "status": "invalid"},
+                                   headers=headers)
+        expected_url = self.plan_url + "?date=2026-11-06"
+        self.assertEqual(complete.status_code, 200)
+        self.assertEqual(complete.json, {
+            "destination": expected_url,
+            "messages": [["success", "Đã lưu kết quả ngày 2026-11-06."]],
+        })
+        self.assertEqual([category for category, _ in invalid.json["messages"]], ["error"])
+        page = self.client.get(expected_url).get_data(as_text=True)
+        self.assertNotIn('role="status">Đã lưu kết quả', page)
+        self.assertNotIn('role="status">Trạng thái không hợp lệ', page)
+        self.assertEqual(self.rows("SELECT status FROM habit_entries"), [{"status": "done"}])
+
     def test_invalid_dates_states_and_recurrences_write_nothing(self):
         habit = self.add_habit()
         for day, state in (("2026-11-09", "done"), ("2026-11-03", "done"),
